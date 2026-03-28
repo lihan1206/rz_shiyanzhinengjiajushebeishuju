@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DeviceKind {
+  LIGHT
+  SOCKET
+  SENSOR
+  LOCK
+  CLIMATE
+}
+
+enum PowerMode {
+  ON
+  OFF
+}
+
+enum LockMode {
+  LOCKED
+  UNLOCKED
+}
+
+enum ActionState {
+  DONE
+}
+
+enum UserRole {
+  ADMIN
+  OPERATOR
+}
+
+enum RuleTrigger {
+  DEVICE_OFFLINE
+  LOW_BATTERY
+  TEMP_HIGH
+  HUMIDITY_HIGH
+}
+
+enum RuleAction {
+  TURN_ON
+  TURN_OFF
+  LOCK
+  UNLOCK
+  SET_TEMPERATURE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  account      String   @unique
+  name         String
+  role         UserRole @default(OPERATOR)
+  passwordHash String
+  devices      Device[]
+  rules        LinkRule[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Device {
+  id              String         @id @default(cuid())
+  ownerId         String
+  owner           User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  serialNo        String         @unique
+  title           String
+  kind            DeviceKind
+  area            String?
+  online          Boolean        @default(true)
+  powerMode       PowerMode?
+  lockMode        LockMode?
+  currentTemp     Float?
+  currentHumidity Float?
+  targetTemp      Float?
+  batteryPct      Int?
+  lastBeatAt      DateTime?
+  note            String?
+  records         DeviceRecord[]
+  actions         DeviceAction[]
+  sourceRules     LinkRule[]      @relation("RuleSourceDevice")
+  targetRules     LinkRule[]      @relation("RuleTargetDevice")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([ownerId, kind])
+}
+
+model DeviceRecord {
+  id              String     @id @default(cuid())
+  deviceId        String
+  device          Device     @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  powerMode       PowerMode?
+  currentTemp     Float?
+  currentHumidity Float?
+  batteryPct      Int?
+  mark            String?
+  capturedAt      DateTime   @default(now())
+
+  @@index([deviceId, capturedAt])
+}
+
+model DeviceAction {
+  id         String      @id @default(cuid())
+  deviceId   String
+  device     Device      @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  actionText String
+  resultText String
+  state      ActionState @default(DONE)
+  createdAt  DateTime    @default(now())
+
+  @@index([deviceId, createdAt])
+}
+
+model LinkRule {
+  id             String      @id @default(cuid())
+  ownerId        String
+  owner          User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title          String
+  sourceDeviceId String?
+  sourceDevice   Device?     @relation("RuleSourceDevice", fields: [sourceDeviceId], references: [id], onDelete: SetNull)
+  targetDeviceId String
+  targetDevice   Device      @relation("RuleTargetDevice", fields: [targetDeviceId], references: [id], onDelete: Cascade)
+  triggerType    RuleTrigger
+  threshold      Float?
+  actionType     RuleAction
+  actionValue    Float?
+  enabled        Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([ownerId, enabled])
+  @@index([targetDeviceId, triggerType])
+}
